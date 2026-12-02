@@ -32,6 +32,8 @@ PROTECTED = {
     "/hr/v1/attendance/report",
     "/hr/v1/claims/{claim_id}/receipts/{receipt_id}",
     "/hr/v1/payslips/{payslip_id}/pdf",
+    "/hr/v1/registers/attendance/download",
+    "/hr/v1/registers/claims/download",
     "/hr/v1/tickets/{ticket_id}/files/{file_id}",
 }
 

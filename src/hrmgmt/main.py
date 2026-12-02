@@ -31,6 +31,7 @@ from hrmgmt.api.messages import router as messages_router
 from hrmgmt.api.meta import router as meta_router
 from hrmgmt.api.oversight import router as oversight_router
 from hrmgmt.api.payroll import router as payroll_router
+from hrmgmt.api.registers import router as registers_router
 from hrmgmt.api.tickets import router as tickets_router
 from hrmgmt.approver_deadline import WeeklyDeadline
 from hrmgmt.authz import SecurityAuthorizer
@@ -139,6 +140,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(attendance_corrections_router)
     app.include_router(attendance_calendar_router)
     app.include_router(attendance_reports_router)
+    app.include_router(registers_router)
     app.include_router(leave_router)
     app.include_router(oversight_router)
     app.include_router(claims_router)
