@@ -10,13 +10,15 @@ this module only counts it:
   (Sundays and their declared holidays left out, a half-day holiday 0.5, a Sunday made a working
   day counted), up to the day the register is counted to.
 - Days worked: working days with a check-in (a rejected late/early/fence exception or a half-day
-  correction makes it 0.5; on a half-day holiday at most 0.5), plus every Sunday or holiday the
-  person worked. A Sunday worked always counts as a day worked (product owner, 2 Dec 2026).
+  correction makes it 0.5; on a half-day holiday at most 0.5), plus a Sunday worked in a swap.
+- Any other Sunday or holiday worked is shown (WS/WH, with its hours) and earns a comp-off; it is
+  never counted as an extra day (product owner, 2 Dec 2026: "no one is paid twice, it is just comp
+  off"). The day is counted when the comp-off is taken, as paid leave (CO).
 - Sunday swap (bandh or strike): when more than 2 people worked on a Sunday and those same people
   were absent or on unpaid leave on one working day of the week before it (or, failing that, of
   the six days after it), the Sunday was worked
   in place of that day. For each of them that day is a swap day (SW): it is neither absent nor
-  unpaid leave, and the Sunday counts as worked. Swaps are found across the whole company, so every
+  unpaid leave, and the Sunday (SS) counts as the day worked. Swaps are found across the whole company, so every
   viewer sees the same ones, whatever part of the company they can see.
 
 Nothing is written: payroll keeps its own count."""
@@ -62,8 +64,9 @@ LEGEND: list[tuple[str, str]] = [
     ("SW", "Swap day: worked the Sunday instead (bandh/strike)"),
     ("WO", "Weekly off (Sunday)"),
     ("H", "Holiday"),
-    ("WS", "Worked on a Sunday (counted as a day worked)"),
-    ("WH", "Worked on a holiday (counted as a day worked)"),
+    ("SS", "Sunday worked in a swap: counted as the day worked in place of the swap day"),
+    ("WS", "Worked on a Sunday: earns a comp-off, not counted as an extra day"),
+    ("WH", "Worked on a holiday: earns a comp-off, not counted as an extra day"),
     ("x/y", "Half and half, e.g. HD/PL: worked half the day, half-day paid leave"),
     ("-", "Before joining or after leaving"),
     ("NI", "Not checked in yet (today)"),
@@ -79,7 +82,8 @@ class Mark:
     meaning: str
     eligible: Decimal = ZERO
     worked: Decimal = ZERO  # on a working day
-    worked_off_day: Decimal = ZERO  # on a Sunday or holiday
+    worked_off_day: Decimal = ZERO  # a Sunday worked in a swap: counted
+    comp_off_day: Decimal = ZERO  # any other Sunday or holiday worked: comp-off, not counted
     paid_leave: Decimal = ZERO
     unpaid_leave: Decimal = ZERO
     absent: Decimal = ZERO
@@ -124,6 +128,7 @@ class Person:
             "daysWorked": float(days_worked),
             "workedOnWorkingDays": float(worked),
             "workedOnOffDays": float(off),
+            "compOffDays": float(self.total("comp_off_day")),
             "paidLeaveDays": float(paid),
             "unpaidLeaveDays": float(self.total("unpaid_leave")),
             "absentDays": float(self.total("absent")),
@@ -135,7 +140,6 @@ class Person:
             "averageMinutes": round(self.minutes / worked_days_count)
             if worked_days_count
             else None,
-            "compOffApprovedOffDays": sum(1 for m in self.marks if m.comp_off == "APPROVED"),
         }
 
 
@@ -355,14 +359,21 @@ def mark(
             m.code = "WO" if sunday else "H"
             m.meaning = "Weekly off" if sunday else f"Holiday: {cell.holiday or ''}".rstrip(": ")
             return m
-        m.code = "WS" if sunday else "WH"
-        m.meaning = "Worked on Sunday" if sunday else f"Worked on holiday {cell.holiday or ''}"
-        m.worked_off_day = ONE
         m.comp_off = comp_off
         if worked_sunday_for is not None:
-            m.note = f"Worked in place of {worked_sunday_for:%a %d %b} (bandh/strike swap)"
+            m.code, m.worked_off_day = "SS", ONE
+            m.meaning = (
+                f"Sunday worked in place of {worked_sunday_for:%a %d %b} (bandh/strike swap)"
+            )
+        else:
+            m.code, m.comp_off_day = ("WS" if sunday else "WH"), ONE
+            m.meaning = (
+                "Worked on Sunday (comp-off)"
+                if sunday
+                else f"Worked on holiday {cell.holiday or ''} (comp-off)".replace("  ", " ")
+            )
         if comp_off:
-            m.note = "; ".join(x for x in (m.note, f"Comp-off {comp_off.lower()}") if x)
+            m.note = f"Comp-off request {comp_off.lower()}"
         return m
     if status == "UPCOMING":
         m.code, m.meaning = "", "Not yet"

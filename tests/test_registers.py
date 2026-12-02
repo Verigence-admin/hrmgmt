@@ -96,6 +96,7 @@ def team(world):
     leave(world, leaver, date(2026, 11, 27), "PAID", status="PENDING")
     _, tl = person(world, hr, "Team Lead", role="TL")
     _, executive = person(world, hr, "Exec", role="EXECUTIVE")
+    _, manager = person(world, hr, "Manager", role="PM")
     other, _ = person(world, hr, "Elsewhere", project=OTHER)
     week(world, other)
     hr_user = world.grant(str(uuid.uuid4()), perm.HR_ATTENDANCE_READ_ALL, perm.HR_CLAIM_REVIEW)
@@ -106,6 +107,7 @@ def team(world):
         "leaver": leaver,
         "tl": tl,
         "exec": executive,
+        "pm": manager,
         "other": other,
         "hr": hr_user,
     }
@@ -136,7 +138,7 @@ def test_week_register_counts_days_hours_leave_and_the_sunday_swap(world, team):
 
     for eid in team["swapped"]:
         p = by_id(body, eid)
-        assert code(p, BANDH) == "SW" and code(p, SUNDAY) == "WS"
+        assert code(p, BANDH) == "SW" and code(p, SUNDAY) == "SS"
         t = p["totals"]
         assert t["eligibleDays"] == 6 and t["absentDays"] == 0 and t["swapDays"] == 1
         assert t["daysWorked"] == 6 and t["workedOnOffDays"] == 1
@@ -144,9 +146,11 @@ def test_week_register_counts_days_hours_leave_and_the_sunday_swap(world, team):
 
     lone = by_id(body, team["lone"])  # absent on the bandh day but did not work the Sunday
     assert code(lone, BANDH) == "A" and lone["totals"]["absentDays"] == 1
-    extra = by_id(body, team["sunday"])  # worked the Sunday on top of a full week: still counted
-    assert code(extra, SUNDAY) == "WS" and extra["totals"]["daysWorked"] == 7
-    assert extra["totals"]["swapDays"] == 0
+    # Worked the Sunday on top of a full week: a comp-off, never an extra day; the hours show.
+    extra = by_id(body, team["sunday"])
+    assert code(extra, SUNDAY) == "WS" and extra["totals"]["daysWorked"] == 6
+    assert extra["totals"]["compOffDays"] == 1 and extra["totals"]["swapDays"] == 0
+    assert extra["totals"]["attendanceDays"] == 6 and extra["totals"]["minutes"] == 7 * 9 * 60
 
     leaver = by_id(body, team["leaver"])
     assert [code(leaver, date(2026, 11, d)) for d in (25, 26, 27)] == ["PL", "UL", "LA"]
@@ -175,7 +179,7 @@ def test_two_people_on_a_sunday_is_not_a_swap(world, team):
     ).json()
     assert body["swaps"] == []
     assert code(by_id(body, team["swapped"][1]), BANDH) == "A"
-    assert code(by_id(body, team["swapped"][1]), SUNDAY) == "WS"
+    assert code(by_id(body, team["swapped"][1]), SUNDAY) == "WS"  # comp-off, no swap
 
 
 def test_a_swap_whose_sunday_is_outside_the_period_still_shows_on_the_missed_day(world, team):
@@ -224,6 +228,25 @@ def test_executive_downloads_their_project_only(world, team):
         ).status_code
         == 403
     )
+
+
+def test_project_manager_downloads_their_project_only(world, team):
+    params = {"from": "2026-11-01", "to": "2026-11-30"}
+    body = get(world, team["pm"], "/hr/v1/registers/attendance", **params).json()
+    assert body["canDownload"] is True
+    for path in ("/hr/v1/registers/attendance/download", "/hr/v1/registers/claims/download"):
+        r = get(world, team["pm"], path, **params)
+        assert r.status_code == 200, r.text
+        assert get(world, team["pm"], path, projectCode="P2", **params).status_code == 403
+    names = [
+        row[1]
+        for row in load_workbook(
+            io.BytesIO(
+                get(world, team["pm"], "/hr/v1/registers/attendance/download", **params).content
+            )
+        )["Register"].iter_rows(min_row=2, values_only=True)
+    ]
+    assert "Leave Taker" in names and "Elsewhere" not in names
 
 
 def test_hr_downloads_everyone_and_others_are_refused(world, team):

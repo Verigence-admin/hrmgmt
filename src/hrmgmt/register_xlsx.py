@@ -34,8 +34,9 @@ FILLS = {
     "BL": "D0E2FF",
     "WO": "F4F4F4",
     "H": "F4F4F4",
-    "WS": "A7F0BA",
-    "WH": "A7F0BA",
+    "SS": "A7F0BA",
+    "WS": "D0E2FF",
+    "WH": "D0E2FF",
     "SW": "E8DAFF",
 }
 
@@ -107,9 +108,9 @@ SUMMARY_COLUMNS = [
     ("Joined", 11),
     ("Last day", 11),
     ("Eligible working days", 10),
-    ("Days worked (total)", 10),
+    ("Days worked", 10),
     ("Worked on working days", 10),
-    ("Worked on Sundays/holidays", 10),
+    ("Swap Sundays worked", 10),
     ("Paid leave days", 9),
     ("Unpaid leave days", 9),
     ("Absent days", 9),
@@ -119,7 +120,7 @@ SUMMARY_COLUMNS = [
     ("Hours worked", 9),
     ("Average hours per day worked", 10),
     ("Waiting for approval (days)", 10),
-    ("Sunday/holiday work with comp-off approved", 12),
+    ("Sundays/holidays worked for comp-off (not counted)", 13),
 ]
 
 
@@ -133,11 +134,13 @@ def attendance_workbook(
         f"Project: {project_label}",
         f"Downloaded {to_ist(generated_at):%d %b %Y %H:%M} IST by {generated_by}",
         "Eligible working days: the person's working days while employed (Sundays and their holidays"
-        " left out, a half-day holiday 0.5). Days worked include Sundays and holidays worked.",
+        " left out, a half-day holiday 0.5).",
+        "A Sunday or holiday worked earns a comp-off and is not counted as an extra day; it is counted"
+        " when the comp-off is taken (CO). A Sunday worked in a swap (SS) counts in place of the swap day.",
         "Sunday swap: more than 2 people worked a Sunday and the same people were absent or on unpaid"
         " leave on one working day of the week before it (or the 6 days after); that day is SW and"
         " not counted absent.",
-        "This register does not change payroll, which keeps its own count.",
+        "Payroll is not changed by this register.",
     ]
 
     # Summary
@@ -168,7 +171,7 @@ def attendance_workbook(
             _hours(t["minutes"]),
             _hours(t["averageMinutes"]),
             _num(t["waitingDays"]),
-            t["compOffApprovedOffDays"],
+            _num(t["compOffDays"]),
         ]
         for col, value in enumerate(row, start=1):
             ws.cell(row=i, column=col, value=value)

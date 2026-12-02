@@ -4,9 +4,9 @@
 Who sees what:
 - On screen: Team Leads, Project Managers and Executives for the projects they lead; HR, System Admin
   (SuperAdmin) and the CEO for everyone.
-- Download (Excel): Executive (their projects), HR and System Admin (everyone; the CEO too, who already
-  downloads the attendance report). A Team Lead or Project Manager sees the register but cannot
-  download it."""
+- Download (Excel): Project Manager and Executive (their projects), HR and System Admin (everyone;
+  the CEO too, who already downloads the attendance report). A Team Lead sees the register but
+  cannot download it."""
 
 from __future__ import annotations
 
@@ -39,9 +39,9 @@ from hrmgmt.timeutil import Clock, ist_date, to_ist
 router = APIRouter(prefix="/hr/v1", tags=["Registers"])
 
 LEAD_ROLES = ("TL", "PM", "EXECUTIVE")
-DOWNLOAD_ROLES = ("EXECUTIVE",)
+DOWNLOAD_ROLES = ("PM", "EXECUTIVE")
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-NO_DOWNLOAD = "Only an Executive, HR or System Admin can download this register."
+NO_DOWNLOAD = "Only a Project Manager, Executive, HR or System Admin can download this register."
 
 
 @dataclass(frozen=True)
@@ -80,7 +80,8 @@ def scope_for(
     everyone_permission: str,
 ) -> Scope:
     """HR (and System Admin, who passes every HR permission) and the CEO: everyone. Otherwise the
-    projects the person leads today; only an Executive may download, for their own projects."""
+    projects the person leads today; a Project Manager or Executive may download, for the projects
+    where they hold that role."""
     if is_ceo(authorizer, user.user_id) or has_permission(authorizer, user, everyone_permission):
         return Scope(None, {}, True, None)
     led = _led(conn, user.user_id, LEAD_ROLES, at)
@@ -88,8 +89,8 @@ def scope_for(
         raise forbidden(
             "Only a Team Lead, Project Manager, Executive, HR or System Admin can see this."
         )
-    executive = set(_led(conn, user.user_id, DOWNLOAD_ROLES, at))
-    return Scope(set(led), led, bool(executive), executive or None)
+    managed = set(_led(conn, user.user_id, DOWNLOAD_ROLES, at))
+    return Scope(set(led), led, bool(managed), managed or None)
 
 
 def download_scope(scope: Scope, project_code: str | None) -> set[str] | None:
@@ -98,7 +99,9 @@ def download_scope(scope: Scope, project_code: str | None) -> set[str] | None:
     if scope.download_projects is None:
         return None
     if project_code and project_code not in scope.download_projects:
-        raise forbidden("You can download only the projects where you are the Executive.")
+        raise forbidden(
+            "You can download only the projects where you are the Project Manager or Executive."
+        )
     return scope.download_projects
 
 
